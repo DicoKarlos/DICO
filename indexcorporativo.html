@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+
+<html lang="es">
+
+<head>
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<title>Sistema Consumo Materiales</title>
+
+<!-- 🔥 FORZAR ACTUALIZACIÓN -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+
+<!-- 🔥 VERSIONADO DE SCRIPTS -->
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js?v=1"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js?v=1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js?v=1"></script>
+
+<style>
+
+body{
+font-family:Arial;
+background:#f2f4f8;
+}
+
+.contenedor{
+background:white;
+border-radius:10px;
+box-shadow:0px 0px 10px rgba(0,0,0,0.1);
+width: 100%;
+max-width: 500px;
+margin: auto;
+padding: 15px;
+}
+
+input,select{
+width:60%;
+margin:10px auto;
+padding:8px;
+margin-top:10px;
+display: block;        /* 🔥 clave */
+box-sizing: border-box;
+}
+
+button{
+width:60%;
+margin:8px auto;
+padding:8px;
+margin-top:15px;
+cursor:pointer;
+display: block;        /* 🔥 clave */
+box-sizing: border-box;
+
+}
+
+.sugerencia{
+padding:6px;
+border-bottom:1px solid #eee;
+cursor:pointer;
+}
+
+.sugerencia:hover{
+background:#f0f0f0;
+}
+
+.materialItem{
+display:flex;
+justify-content:space-between;
+border-bottom:1px solid #ddd;
+padding:5px;
+}
+
+.btnEliminar{
+background:#ff4d4d;
+color:white;
+border:none;
+padding:4px 8px;
+border-radius:4px;
+}
+
+.registroAdmin{
+border-bottom:1px solid #ccc;
+padding:6px;
+margin-top:6px;
+}
+
+#panelSistema{
+display:none;
+}
+
+.adminBox{
+background:#f7f7f7;
+padding:10px;
+border-radius:6px;
+margin-top:10px;
+}
+
+.seccionTitulo{
+background:rgb(206, 57, 57);
+color:white;
+padding:10px;
+border-radius:6px;
+cursor:pointer;
+margin-top:10px;
+}
+
+.seccionContenido{
+display:none;
+padding:10px;
+border:1px solid #ddd;
+border-radius:6px;
+margin-top:5px;
+background:#fafafa;
+}
+
+h2 {
+    text-align: center;
+    color: #2c3e50;
+    background-color:rgba(219, 219, 219, 0.911);
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 24px;
+    margin-bottom: 20px;
+}
+
+h3 {
+    color: #2c3e50;
+    margin-top: 20px;
+    margin-bottom: 10px;
+    font-size: 20px;
+    border-left: 100px solid rgb(211, 75, 75);
+    padding-left: 10px;
+}
+label {
+    text-align: center;
+    display: block;
+    width: 60%;
+    margin: 15px auto 5px auto; /* arriba - lados - abajo */
+    text-align: left; /* o center si lo quieres centrado */
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="contenedor">
+
+<h2>DIGITACION MANO DE OBRA</h2>
+
+<div id="login">
+
+<label>Usuario</label> <select id="rol">
+<option value="tecnico">Tecnico</option>
+<option value="administrativo">Administrador</option>
+</select>
+<label>Contraseña</label> <input type="password" id="clave">
+<button onclick="login()">Ingresar</button>
+
+</div>
+
+<div id="panelSistema">
+
+
+<div class="seccionTitulo" onclick="toggleSeccion('registroMO')">
+Registro Mano De Obra
+</div>
+<div id="registroMO" class="seccionContenido">
+
+
+    <h3>Buscar Técnico</h3> <input type="text" id="buscarTecnico" oninput="buscarTecnico()">
+<div id="listaTecnicos"></div>
+<div id="infoTecnico"></div>
+<label>Número Orden</label> <input type="text" id="orden">
+<label>Proyecto</label> <input type="text" id="proyecto">
+<label>Fecha</label> <input type="date" id="fecha">
+<hr>
+<h3>Mano De Obra</h3>
+<label>Buscar Items</label> <input type="text" id="buscarMaterial" oninput="buscarMaterial()">
+<div id="listaMateriales"></div>
+<label>Cantidad</label> <input type="number" id="cantidad">
+<button onclick="agregarMaterial()">Agregar Material</button>
+<h3>Items Mano De Obra Agregados</h3>
+<div id="materialesAgregados"></div>
+<button onclick="guardarConsumo()">Guardar Consumo</button>
+</div>
+
+
+
+<div id="panelAdmin" style="display:none">
+<hr>
+
+<h3>Exporte de registros</h3>
+<label>Fecha Inicio</label> <input type="date" id="fechaInicio">
+<label>Fecha Fin</label> <input type="date" id="fechaFin">
+<button id="btnExportar" onclick="exportarCSV()">Exportar Excel</button>
+
+
+
+
+<div class="seccionTitulo" onclick="toggleSeccion('adminRegistros')">
+Administración Registros
+</div>
+<div id="adminRegistros" class="seccionContenido">
+
+<h3>Consultar Registros</h3>
+
+<label>Cédula Técnico</label> <input type="text" id="filtroCedula">
+<label>Fecha Inicio</label> <input type="date" id="fechaInicioFiltro">
+<label>Fecha Fin</label> <input type="date" id="fechaFinFiltro">
+<button onclick="cargarRegistros()">Consultar Registros</button>
+<div id="listaRegistros"></div>
+<div class="adminBox"> 
+
+
+
+<h3>Crear Técnico</h3>
+<input type="text" id="nuevoCedula" placeholder="Cédula">
+<input type="text" id="nuevoNombre" placeholder="Nombre">
+<input type="text" id="nuevoCargo" placeholder="Cargo">
+<button onclick="crearTecnico()">Agregar Técnico</button>
+</div>
+<div class="adminBox">
+
+    
+
+<h3>Crear Item Mano De Material</h3>
+<input type="text" id="nuevoCodigo" placeholder="Código">
+<input type="text" id="nuevoMaterial" placeholder="Nombre material">
+<button onclick="crearMaterial()">Agregar Material</button>
+</div>
+</div>
+</div>
+</div>
+</div> 
+<script>
+
+//configuracion del firebase // sacado de la pagina web configuracion del servicio    
+
+const firebaseConfig={
+    apiKey: "AIzaSyA1s1SrZB0i0WQCc2Cpn4YFY5E82JEgB4Q",
+    authDomain: "corporativo-92448.firebaseapp.com",
+    databaseURL: "https://corporativo-92448-default-rtdb.firebaseio.com",
+    projectId: "corporativo-92448",
+    storageBucket: "corporativo-92448.firebasestorage.app",
+    messagingSenderId: "600427993700",
+    appId: "1:600427993700:web:c6646d5905b49052d15d71",
+    measurementId: "G-TJY0BYYHEQ"
+
+};
+
+
+firebase.initializeApp(firebaseConfig);
+
+const db=firebase.database();
+
+let tecnicos=[];
+let materiales=[];
+let tecnicoSeleccionado=null;
+let materialSeleccionado=null;
+let listaMaterialesConsumo=[];
+let rolUsuario="";
+
+
+//logueo funcion
+
+async function login(){
+
+const rol=document.getElementById("rol").value;
+const clave=document.getElementById("clave").value;
+const snap=await db.ref("roles/"+rol).once("value");
+
+if(!snap.exists()){
+alert("Rol no existe");
+return;
+}
+if(snap.val().clave!==clave){
+alert("Contraseña incorrecta");
+return;
+}
+
+rolUsuario=rol;
+document.getElementById("login").style.display="none";
+document.getElementById("panelSistema").style.display="block";
+
+if(rolUsuario!=="administrativo"){
+document.getElementById("btnExportar").style.display="none";
+}
+
+if(rolUsuario==="administrativo"){
+document.getElementById("panelAdmin").style.display="block";
+}
+
+if(rolUsuario === "tecnico"){
+    document.getElementById("registroMO").style.display = "block";
+}
+
+cargarTecnicos();
+cargarMateriales();
+
+}
+
+async function cargarTecnicos(){
+
+const snap=await db.ref("tecnicos").once("value");
+
+tecnicos=[];
+
+snap.forEach(child=>{
+tecnicos.push({
+cedula:child.key,
+nombre:child.val().nombre,
+cargo:child.val().cargo
+});
+});
+
+}
+
+//funciones 
+
+async function cargarMateriales(){
+
+const snap=await db.ref("materiales").once("value");
+
+materiales=[];
+
+snap.forEach(child=>{
+materiales.push({
+codigo:child.key,
+nombre:child.val().nombre
+});
+});
+
+}
+
+//funciones 
+
+function buscarTecnico(){
+
+const texto=document.getElementById("buscarTecnico").value.toLowerCase();
+const lista=document.getElementById("listaTecnicos");
+lista.innerHTML="";
+
+tecnicos.forEach(t=>{
+if(t.cedula.includes(texto)||t.nombre.toLowerCase().includes(texto)){
+const div=document.createElement("div");
+div.className="sugerencia";
+div.innerText=t.cedula+" - "+t.nombre;
+div.onclick=()=>seleccionarTecnico(t);
+lista.appendChild(div);
+}
+});
+
+}
+
+function seleccionarTecnico(t){
+
+tecnicoSeleccionado=t;
+document.getElementById("buscarTecnico").value=t.cedula;
+document.getElementById("listaTecnicos").innerHTML="";
+document.getElementById("infoTecnico").innerHTML="<b>"+t.nombre+"</b><br>"+t.cargo;
+
+}
+
+function buscarMaterial(){
+
+const texto=document.getElementById("buscarMaterial").value.toLowerCase();
+const lista=document.getElementById("listaMateriales");
+lista.innerHTML="";
+
+materiales.forEach(m => {
+    if(
+        m.codigo.toLowerCase().includes(texto) || 
+        m.nombre.toLowerCase().includes(texto)
+    ){
+        const div = document.createElement("div");
+        div.className = "sugerencia";
+        div.innerText = m.codigo + " - " + m.nombre;
+        div.onclick = () => seleccionarMaterial(m);
+        lista.appendChild(div);
+    }
+});
+
+}
+
+function seleccionarMaterial(m){
+materialSeleccionado=m;
+document.getElementById("buscarMaterial").value=m.codigo;
+document.getElementById("listaMateriales").innerHTML="";
+}
+
+function agregarMaterial(){
+
+const cantidad=document.getElementById("cantidad").value;
+
+if(!materialSeleccionado){
+alert("Seleccione material");
+return;
+}
+
+if(cantidad === "" || cantidad <= 0){
+    alert("Debe ingresar una cantidad válida");
+    return;
+}
+
+listaMaterialesConsumo.push({
+codigo:materialSeleccionado.codigo,
+nombre:materialSeleccionado.nombre,
+cantidad:cantidad
+});
+
+mostrarMateriales();
+
+document.getElementById("buscarMaterial").value="";
+document.getElementById("cantidad").value="";
+materialSeleccionado=null;
+
+}
+
+function mostrarMateriales(){
+
+const div=document.getElementById("materialesAgregados");
+div.innerHTML="";
+
+listaMaterialesConsumo.forEach((m,index)=>{
+
+div.innerHTML+=
+"<div class='materialItem'>"+
+m.codigo+" - "+m.nombre+
+" | Cantidad: "+m.cantidad+
+"<button class='btnEliminar' onclick='eliminarMaterial("+index+")'>Eliminar</button>"+
+"</div>";
+
+});
+
+}
+
+function eliminarMaterial(index){
+listaMaterialesConsumo.splice(index,1);
+mostrarMateriales();
+}
+
+async function guardarConsumo(){
+
+if(!tecnicoSeleccionado){
+alert("Seleccione tecnico");
+return;
+}
+
+
+const orden=document.getElementById("orden").value.trim();
+const proyecto=document.getElementById("proyecto").value.trim();
+const fecha=document.getElementById("fecha").value;
+
+if(listaMaterialesConsumo.length===0){
+alert("Debe agregar materiales");
+return;
+}
+
+if(orden===""){
+alert("Debe ingresar el número de orden");
+return;
+}
+
+if(proyecto===""){
+alert("Debe ingresar el proyecto");
+return;
+}
+
+if(fecha===""){
+alert("Debe seleccionar la fecha");
+return;
+}
+
+
+const id=db.ref("consumos").push().key;
+
+let materialesObj={};
+
+listaMaterialesConsumo.forEach(m=>{
+materialesObj[m.codigo]={nombre:m.nombre,cantidad:m.cantidad};
+});
+
+await db.ref("consumos/"+id).set({
+
+cedula:tecnicoSeleccionado.cedula,
+tecnico:tecnicoSeleccionado.nombre,
+cargo:tecnicoSeleccionado.cargo,
+orden:orden,
+proyecto:proyecto,
+fecha:fecha,
+fechaRegistro:new Date().toLocaleString(),
+materiales:materialesObj
+
+});
+
+alert("Consumo guardado");
+
+listaMaterialesConsumo=[];
+mostrarMateriales();
+
+// Limpiar campos
+document.getElementById("buscarTecnico").value = "";
+document.getElementById("infoTecnico").innerHTML = "";
+document.getElementById("orden").value = "";
+document.getElementById("proyecto").value = "";
+document.getElementById("fecha").value = "";
+document.getElementById("buscarMaterial").value = "";
+document.getElementById("cantidad").value = "";
+
+// Reset variables
+tecnicoSeleccionado = null;
+materialSeleccionado = null;
+}
+
+async function exportarCSV(){
+
+if(rolUsuario!=="administrativo"){
+alert("No autorizado");
+return;
+}
+
+const fechaInicio=document.getElementById("fechaInicio").value;
+const fechaFin=document.getElementById("fechaFin").value;
+
+const snap=await db.ref("consumos").once("value");
+
+let datos=[];
+
+snap.forEach(registro=>{
+
+const data=registro.val();
+
+if(fechaInicio!=="" && fechaFin!==""){
+if(!(data.fecha>=fechaInicio && data.fecha<=fechaFin)){
+return;
+}
+}
+
+for(let codigo in data.materiales){
+
+datos.push([
+data.fechaRegistro,    
+data.fecha,
+data.cedula,
+data.tecnico,
+data.proyecto,
+data.orden,
+codigo,
+data.materiales[codigo].nombre,
+data.materiales[codigo].cantidad
+]);
+
+}
+
+});
+
+datos.unshift([
+"FechaCreado",
+"FechaReporte",
+"Cedula",
+"Tecnico",
+"Proyecto",
+"Orden",
+"Codigo MO",
+"Descripcion Item",
+"Cantidad"
+]);
+
+const hoja=XLSX.utils.aoa_to_sheet(datos);
+const libro=XLSX.utils.book_new();
+
+XLSX.utils.book_append_sheet(libro,hoja,"Consumos");
+
+XLSX.writeFile(libro,"consumos.xlsx");
+
+}
+
+async function cargarRegistros(){
+
+const snap = await db.ref("consumos").once("value");
+
+const cedula = document.getElementById("filtroCedula").value.trim();
+const fechaInicio = document.getElementById("fechaInicioFiltro").value;
+const fechaFin = document.getElementById("fechaFinFiltro").value;
+
+const div = document.getElementById("listaRegistros");
+div.innerHTML = "";
+
+let contador = 0;
+
+snap.forEach(child => {
+
+const data = child.val();
+const id = child.key;
+
+let cumpleCedula = true;
+let cumpleFecha = true;
+
+if(cedula !== ""){
+cumpleCedula = data.cedula.includes(cedula);
+}
+
+if(fechaInicio !== ""){
+if(data.fecha < fechaInicio){
+cumpleFecha = false;
+}
+}
+
+if(fechaFin !== ""){
+if(data.fecha > fechaFin){
+cumpleFecha = false;
+}
+}
+
+if(cumpleCedula && cumpleFecha){
+
+contador++;
+
+div.innerHTML +=
+"<div class='registroAdmin'>" +
+"<b>" + data.tecnico + "</b>" +
+"<br>Cédula: " + data.cedula +
+"<br>Proyecto: " + data.proyecto +
+"<br>Orden: " + data.orden +
+"<br>Fecha trabajo: " + data.fecha +
+"<br>Fecha registro: " + data.fechaRegistro +
+'<br><button onclick="eliminarRegistro(\'' + id + '\')">Eliminar</button>' +
+"</div><hr>";
+
+}
+
+});
+
+if(contador === 0){
+div.innerHTML = "<p>No se encontraron registros</p>";
+}
+
+}
+
+function eliminarRegistro(id){
+
+if(!confirm("¿Seguro que deseas eliminar este registro?")){
+return;
+}
+
+db.ref("consumos/" + id).remove()
+.then(function(){
+alert("Registro eliminado correctamente");
+cargarRegistros();
+
+})
+.catch(function(error){
+console.error(error);
+alert("Error al eliminar el registro");
+
+});
+
+}
+
+async function crearTecnico(){
+
+const cedula=document.getElementById("nuevoCedula").value;
+const nombre=document.getElementById("nuevoNombre").value;
+const cargo=document.getElementById("nuevoCargo").value;
+
+await db.ref("tecnicos/"+cedula).set({
+nombre:nombre,
+cargo:cargo
+});
+
+alert("Tecnico agregado");
+cargarTecnicos();
+
+}
+
+async function crearMaterial(){
+
+const codigo=document.getElementById("nuevoCodigo").value;
+const nombre=document.getElementById("nuevoMaterial").value;
+
+await db.ref("materiales/"+codigo).set({
+nombre:nombre
+});
+
+alert("Material agregado");
+cargarMateriales();
+
+}
+
+function toggleSeccion(id){
+
+const secciones = document.querySelectorAll(".seccionContenido");
+secciones.forEach(sec=>{
+    if(sec.id !== id){
+        sec.style.display = "none";
+    }
+});
+const actual = document.getElementById(id);
+if(actual.style.display === "block"){
+    actual.style.display = "none";
+}else{
+    actual.style.display = "block";
+}
+
+}
+
+
+
+</script>
+
+</body>
+</html>
