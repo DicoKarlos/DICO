@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Inventario de Herramientas</title>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f0f4f8;
+      color: #333;
+      padding: 20px;
+    }
+
+    .contenedor {
+      max-width: 1000px;
+      margin: auto;
+      background: #fff;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+
+    h2 {
+      text-align: center;
+      color: #2c3e50;
+    }
+
+    label {
+      display: inline-block;
+      width: 120px;
+      margin-top: 10px;
+    }
+
+    input, select {
+      padding: 6px;
+      font-size: 14px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .campo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #e8f0fe;
+      padding: 6px;
+      border-radius: 6px;
+    }
+
+    .campo label {
+      flex: 1;
+      font-size: 13px;
+      margin: 0;
+      white-space: normal;
+      word-wrap: break-word;
+    }
+
+    .campo input[type="text"],
+    .campo select {
+      flex: 1;
+      font-size: 13px;
+    }
+
+    button {
+      padding: 6px 12px;
+      font-size: 14px;
+      margin-top: 10px;
+      cursor: pointer;
+    }
+
+    .verde { background-color: #d4edda; }
+    .amarillo { background-color: #fff3cd; }
+    .rojo { background-color: #f8d7da; }
+
+    .centrado {
+      text-align: center;
+      font-weight: bold;
+      font-size: 18px;
+      text-transform: uppercase;
+      margin: 10px 0;
+      color: #2c3e50;
+    }
+  </style>
+</head>
+<body>
+<div class="contenedor">
+  <h2>Control de Inventario</h2>
+
+  <!-- Login -->
+  <div id="login">
+    <label for="rol">Rol:</label>
+    <select id="rol">
+      <option value="supervisor" selected>Supervisor</option>
+      <option value="admin">Admin</option>
+	<option value="visual">Visualizacion</option>
+    </select><br>
+    <label for="clave">Contraseña:</label>
+    <input type="password" id="clave">
+    <button onclick="validarRol()">Ingresar</button>
+  </div>
+
+  <!-- Formulario -->
+  <div id="formulario" style="display:none;">
+    <div id="bienvenida" class="centrado"></div>
+
+    <label>Cédula:</label>
+    <input type="text" id="cedula"><br>
+
+    <label>Mes:</label>
+    <select id="mes"></select><br>
+
+    <label>Novedad:</label>
+    <select id="novedad" onchange="cambiarVista()">
+      <option value="Sin novedad" selected>Sin novedad</option>
+	<option value="Vacaciones">Vacaciones</option>
+      <option value="Incapacidad">Incapacidad</option>
+      <option value="Retirado">Retirado</option>
+      <option value="Apoyo a otras áreas">Apoyo a otras áreas</option>
+    </select><br>
+
+    <button onclick="consultar()">Consultar</button>
+
+    <!-- Aquí se mostrará el nombre del técnico -->
+    <div id="tecnicoNombre" class="centrado" style="margin-top: 10px;"></div>
+
+    <!-- Herramientas -->
+    <form id="formHerramientas" class="grid" style="display:none;"></form>
+
+    <!-- Botones -->
+    <button id="guardarBtn" onclick="guardar()" style="display:none;">Guardar</button>
+    <button onclick="cerrarSesion()" style="margin-left: 10px;">Cerrar sesión</button>
+  </div>
+
+ <!-- Módulo para admin -->
+  <div id="moduloAdmin" style="display:none;">
+
+
+    
+    <h3>Registros por Mes</h3>
+    <label for="mesConsulta">Seleccionar mes:</label>
+    <select id="mesConsulta"></select><br>
+	<button id="verRegistrosBtn" onclick="cargarRegistros()">Ver registros</button><br><br>
+    <label for="cedulaExport">Cédula (opcional):</label>
+    <input type="text" id="cedulaExport">
+    <button onclick="exportarPorCedula()">Exportar por cédula</button>
+    <button onclick="exportarTodos()">Exportar todos</button>
+    <div id="registrosAdmin" style="margin-top:10px;"></div>
+  </div>
+
+<script>
+  // Configuración Firebase
+  const firebaseConfig = {
+    apiKey: "AIzaSyAH4NcFk86OOPsI9ZVErr74zqKWh1ZRYUM",
+    authDomain: "pruebas-cd426.firebaseapp.com",
+    databaseURL: "https://pruebas-cd426-default-rtdb.firebaseio.com",
+    projectId: "pruebas-cd426",
+    storageBucket: "pruebas-cd426.appspot.com",
+    messagingSenderId: "521636416524",
+    appId: "1:521636416524:web:bcbe917a3ee7056a0c7229"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  let herramientas = [];
+  let cedulaActual = "";
+  let mesActual = "";
+  let rolActual = "";
+
+  async function cargarHerramientas() {
+  const snap = await db.ref("herramientas").once("value");
+  if (!snap.exists()) {
+    alert("No se encontraron herramientas en la base de datos.");
+    herramientas = [];
+    return;
+  }
+
+  const lista = [];
+  snap.forEach(child => {
+    const original = child.key;
+    const tipo = child.val();
+    const limpio = original.replace(/[.#$/\[\]]/g, "-");
+    lista.push({ id: limpio, original, tipo });
+  });
+
+  herramientas = lista;
+}
+
+  async function validarRol() {
+    const rol = document.getElementById("rol").value;
+    const clave = document.getElementById("clave").value;
+
+    if (!clave) return alert("Ingresa la contraseña");
+
+    const snap = await db.ref("roles/" + rol).once("value");
+    if (!snap.exists()) return alert("Rol no encontrado");
+
+    const datosRol = snap.val();
+    if (datosRol.clave !== clave) return alert("Contraseña incorrecta");
+
+    rolActual = rol; // <- supervisor o admin
+    document.getElementById("login").style.display = "none";
+    document.getElementById("formulario").style.display = "block";
+    document.getElementById("bienvenida").innerText = "Bienvenido " + datosRol.nombre;
+
+    if (rol === "admin" || rol === "visual") {
+      document.getElementById("moduloAdmin").style.display = "block";
+	document.getElementById("verRegistrosBtn").style.display = "inline-block";
+    }
+	
+	if (rol === "visual") {
+  document.getElementById("guardarBtn").style.display = "none"; // Bloquea guardar
+document.getElementById("verRegistrosBtn").style.display = "none";
+}
+
+    await cargarHerramientas();
+    cargarMeses();
+  }
+
+  async function cargarMeses() {
+  const mesSelect = document.getElementById("mes");
+  const mesConsulta = document.getElementById("mesConsulta");
+  const meses = new Set();
+
+  const snap = await db.ref("registros").once("value");
+
+  if (snap.exists()) {
+    snap.forEach(m => {
+      if (m.key && typeof m.val() === "object") {
+        meses.add(m.key);
+      }
+    });
+  }
+
+  const hoy = new Date();
+  const actual = hoy.toISOString().slice(0, 7);
+  meses.add(actual);
+
+  const listaMeses = Array.from(meses).sort();
+
+  console.log("📦 Meses cargados en selects:", listaMeses);
+
+  mesSelect.innerHTML = "";
+  mesConsulta.innerHTML = "";
+
+  listaMeses.forEach(m => {
+    mesSelect.innerHTML += `<option value="${m}">${m}</option>`;
+    mesConsulta.innerHTML += `<option value="${m}">${m}</option>`;
+  });
+
+  mesConsulta.value = actual;
+  mesSelect.value = actual;
+}
+</script>
+
+<script>
+  async function consultar() {
+    const cedula = document.getElementById("cedula").value.trim();
+    const mes = document.getElementById("mes").value;
+    if (!cedula || !mes) return alert("Campos incompletos");
+
+    cedulaActual = cedula;
+    mesActual = mes;
+
+    const snap = await db.ref("autorizados/" + cedula).once("value");
+    if (!snap.exists()) return alert("Cédula no autorizada");
+
+    const nombreTecnico = snap.val().nombre || "";
+    document.getElementById("tecnicoNombre").innerText = "TECNICO: " + nombreTecnico.toUpperCase();
+
+//se cambia fecha limite para el formulario 
+
+    const hoy = new Date();
+    const limite = new Date(mes.split("-")[0], mes.split("-")[1] - 1, 16);
+    const registro = await db.ref("registros/" + mes + "/" + cedula).once("value");
+
+    const form = document.getElementById("formHerramientas");
+    form.innerHTML = "";
+
+    herramientas.forEach(({ id, original, tipo }) => {
+  const div = document.createElement("div");
+  div.className = "campo";
+  const label = document.createElement("label");
+  label.textContent = original;
+  div.appendChild(label);
+
+  if (tipo === "texto") {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.maxLength = 150;
+    input.id = id;
+    div.appendChild(input);
+  } else {
+    const select = document.createElement("select");
+    select.id = id;
+    ["OK", "Cambio por deterioro", "Pendiente asignacion", "Cambio pérdida o hurto", "No aplica"].forEach(op => {
+      const option = document.createElement("option");
+      option.value = op;
+      option.textContent = op;
+      select.appendChild(option);
+    });
+    select.onchange = () => {
+      select.className = {
+        "OK": "verde",
+        "Cambio por deterioro": "amarillo",
+        "Pendiente asignacion": "rojo",
+        "Cambio pérdida o hurto": "amarillo"
+      }[select.value] || "";
+    };
+    select.value = "OK";
+    select.className = "verde";
+    div.appendChild(select);
+  }
+
+  form.appendChild(div);
+});
+
+
+
+  if (registro.exists()) {
+  const data = registro.val();
+  const estado = data.estado || {};
+  Object.entries(estado).forEach(([id, valor]) => {
+    const campo = document.getElementById(id);
+    if (campo) {
+      campo.value = valor;
+      if (campo.tagName === "SELECT") {
+        campo.className = {
+          "OK": "verde",
+          "Cambio por deterioro": "amarillo",
+          "Pendiente asignacion": "rojo",
+          "Cambio pérdida o hurto": "amarillo"
+        }[valor] || "";
+      }
+    }
+  });
+
+  document.getElementById("novedad").value = data.novedad || "Sin novedad";
+} else {
+  // Buscar mes anterior
+  const fecha = new Date(mes);
+  fecha.setMonth(fecha.getMonth() - 1);
+  const mesAnterior = fecha.toISOString().slice(0, 7);
+
+  const anteriorSnap = await db.ref("registros/" + mesAnterior + "/" + cedula).once("value");
+
+  if (anteriorSnap.exists()) {
+    const data = anteriorSnap.val();
+    const estado = data.estado || {};
+    Object.entries(estado).forEach(([id, valor]) => {
+      const campo = document.getElementById(id);
+      if (campo) {
+        campo.value = valor;
+        if (campo.tagName === "SELECT") {
+          campo.className = {
+            "OK": "verde",
+            "Cambio por deterioro": "amarillo",
+            "Pendiente asignacion": "rojo",
+            "Cambio pérdida o hurto": "amarillo"
+          }[valor] || "";
+        }
+      }
+    });
+
+    document.getElementById("novedad").value = "Sin novedad";
+  }
+
+
+
+}
+
+
+
+
+    cambiarVista();
+
+if (document.getElementById("novedad").value === "Sin novedad") {
+  const camposTexto = herramientas.filter(h => h.tipo === "texto");
+  let camposVacios = 0;
+
+  for (let { id, original } of camposTexto) {
+    const campo = document.getElementById(id);
+    if (!campo || campo.value.trim() === "") {
+      camposVacios++;
+    }
+  }
+
+  if (camposVacios > 0) {
+    alert("INVENTARIO NO DILIGENCIADO: Validar con supervisor o la fecha limite ya paso");
+  }
+}
+
+    const guardarBtn = document.getElementById("guardarBtn");
+    if (rolActual === "supervisor" && registro.exists()) {
+      guardarBtn.style.display = "none";
+      alert("Ya enviaste este inventario. Solo puedes consultar.");
+    } else if (rolActual === "visual") {
+  guardarBtn.style.display = "none";
+  alert("Modo solo visualización. No puedes editar.");
+}
+	else if (rolActual === "supervisor" && hoy > limite) {
+      guardarBtn.style.display = "none";
+      alert("Ya no puedes modificar este registro. Solo puedes consultar.");
+    } else {
+      guardarBtn.style.display = "inline-block";
+    }
+  }
+
+  function cambiarVista() {
+    const novedad = document.getElementById("novedad").value;
+    const form = document.getElementById("formHerramientas");
+    const guardar = document.getElementById("guardarBtn");
+    if (novedad === "Sin novedad") {
+      form.style.display = "grid";
+      guardar.style.display = "inline-block";
+    } else {
+      form.style.display = "none";
+      guardar.style.display = "inline-block";
+    }
+  }
+
+  function guardar() {
+  	const novedad = document.getElementById("novedad").value;
+	const cedulaActual = document.getElementById("cedula").value.trim();
+	const mesActual = document.getElementById("mes").value.trim();
+	const hoy = new Date();
+	const diaDelMes = hoy.getDate();
+	
+
+if (novedad !== "Sin novedad") {
+
+  // Restricción de fecha solo para supervisores
+  
+  if (rolActual === "supervisor" && diaDelMes > 16) {
+    alert("Ya paso la fecha limite no se pueden registrar novedades");
+    return;
+  }
+
+  db.ref("novedades/" + mesActual + "/" + cedulaActual).set({
+    fecha: mesActual,
+    fecha_diligenciamiento: hoy.toISOString(),
+    cedula: cedulaActual,
+    novedad: novedad
+  }).then(() => {
+    alert("Novedad registrada correctamente.");
+  }).catch((error) => {
+    console.error("Error al guardar la novedad:", error);
+    alert("Error al guardar la novedad.");
+  });
+  return;
+}
+
+
+
+  const estado = {};
+
+  if (novedad === "Sin novedad") {
+    for (let { id, original } of herramientas) {
+      const campo = document.getElementById(id);
+      if (!campo || campo.value.trim() === "") {
+        alert(`Por favor diligencie el campo: ${original}`);
+        return;
+      }
+      estado[id] = campo.value.trim();
+    }
+  }
+
+  db.ref("registros/" + mesActual + "/" + cedulaActual).set({
+    fecha: new Date().toISOString(),
+    novedad: novedad,
+    estado: estado
+  }).then(() => alert("Registro guardado correctamente."));
+}
+
+  async function cargarRegistros() {
+    const mes = document.getElementById("mesConsulta").value;
+    const snap = await db.ref("registros/" + mes).once("value");
+    const contenedor = document.getElementById("registrosAdmin");
+    contenedor.innerHTML = "";
+
+    if (!snap.exists()) {
+      contenedor.innerText = "Sin registros";
+      return;
+    }
+
+    snap.forEach(child => {
+      const div = document.createElement("div");
+      div.innerHTML = `<b>${child.key}</b> - ${child.val().novedad || "Sin novedad"}
+        <button onclick="eliminarRegistro('${mes}','${child.key}')">Eliminar</button>`;
+      contenedor.appendChild(div);
+    });
+  }
+
+  function eliminarRegistro(mes, cedula) {
+    if (!confirm("¿Eliminar este registro?")) return;
+    db.ref("registros/" + mes + "/" + cedula).remove().then(() => {
+      alert("Eliminado");
+      cargarRegistros();
+    });
+  }
+
+  function cerrarSesion() {
+    document.getElementById("login").style.display = "block";
+    document.getElementById("formulario").style.display = "none";
+    document.getElementById("moduloAdmin").style.display = "none";
+    document.getElementById("clave").value = "";
+    document.getElementById("cedula").value = "";
+    document.getElementById("cedulaExport").value = "";
+    document.getElementById("formHerramientas").innerHTML = "";
+    document.getElementById("guardarBtn").style.display = "none";
+    document.getElementById("bienvenida").innerText = "";
+    document.getElementById("tecnicoNombre").innerText = "";
+  }
+
+  function exportarPorCedula() {
+  const mes = document.getElementById("mesConsulta").value;
+  const cedula = document.getElementById("cedulaExport").value.trim();
+  if (!cedula) return alert("Ingresa la cédula para exportar.");
+
+  db.ref("registros/" + mes + "/" + cedula).once("value").then(snap => {
+    if (!snap.exists()) return alert("Sin datos para exportar.");
+
+    const data = snap.val();
+    const estado = data.estado || {};
+    const filas = [];
+
+    Object.entries(estado).forEach(([herramienta, valor]) => {
+      filas.push({
+        cedula: cedula,
+        herramienta: herramienta,
+        estado: valor,
+        novedad: data.novedad || "Sin novedad",
+        fecha: data.fecha || ""
+      });
+    });
+
+    exportarCSV(filas, `inventario_${cedula}_${mes}.csv`);
+  });
+}
+
+  function exportarTodos(){
+    const mes = document.getElementById("mesConsulta").value;
+    db.ref("registros/" + mes).once("value").then(snap => {
+      if (!snap.exists()) return alert("Sin datos para exportar.");
+
+      const filas = [];
+
+      snap.forEach(child => {
+        const cedula = child.key;
+        const data = child.val();
+        const estado = data.estado || {};
+        Object.entries(estado).forEach(([herramienta, valor]) => {
+          filas.push({
+            cedula: cedula,
+            herramienta: herramienta,
+            estado: valor,
+            novedad: data.novedad || "Sin novedad",
+            fecha: data.fecha || ""
+          });
+        });
+      });
+
+      exportarCSV(filas, `inventario_filas_${mes}.csv`);
+    });
+  }
+
+  function exportarCSV(data, filename) {
+    if (data.length === 0) return;
+
+    const encabezados = Object.keys(data[0]);
+    const filas = data.map(obj => encabezados.map(k => `"${(obj[k] || "").replace(/"/g, '""')}"`).join(","));
+    const csv = [encabezados.join(","), ...filas].join("\n");
+
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+</script>
+</div> <!-- cierre contenedor -->
+</body>
+</html>
